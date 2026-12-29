@@ -371,13 +371,24 @@ fn any_agent_can_repair_and_takes_a_model_only_if_its_cli_does() {
             .unwrap();
         let with_model = MergeAgentSettings {
             model: "some-model".into(),
-            ..plain
+            ..plain.clone()
         };
         assert_eq!(
             f.service
                 .configure_merge_agent(f.project, with_model)
                 .is_ok(),
             adapter.takes_model_options(),
+            "{provider:?}"
+        );
+        let with_effort = MergeAgentSettings {
+            reasoning_effort: "high".into(),
+            ..plain
+        };
+        assert_eq!(
+            f.service
+                .configure_merge_agent(f.project, with_effort)
+                .is_ok(),
+            adapter.takes_reasoning_effort(),
             "{provider:?}"
         );
     }

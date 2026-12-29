@@ -3,10 +3,9 @@
 //! the session that wrote the code gets conflicts and failing checks first; a
 //! narrow repair agent works in Forkyard's integration clone when that session is gone.
 pub(crate) mod steps;
-use crate::controller::Controller;
+use crate::controller::{Controller, ensure_model_support};
 use crate::session_activity;
 use anyhow::{Context, Result, ensure};
-use forkyard_agents::adapter;
 use forkyard_core::*;
 use forkyard_protocol::activity::Group;
 use serde_json::{Value, json};
@@ -294,11 +293,9 @@ impl Controller {
         settings: MergeAgentSettings,
     ) -> Result<()> {
         settings.validate()?;
-        ensure!(
-            settings.options().is_none() || adapter(settings.provider).takes_model_options(),
-            "Forkyard cannot choose a model for {}",
-            settings.provider.label()
-        );
+        if let Some(options) = settings.options() {
+            ensure_model_support(settings.provider, &options)?;
+        }
         self.commit(|w| {
             w.projects
                 .iter_mut()

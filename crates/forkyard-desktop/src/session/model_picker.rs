@@ -131,6 +131,11 @@ impl ModelPicker {
             .is_some_and(|provider| forkyard_agents::adapter(provider).takes_model_options())
     }
 
+    fn offers_effort(&self) -> bool {
+        self.provider
+            .is_some_and(|provider| forkyard_agents::adapter(provider).takes_reasoning_effort())
+    }
+
     fn load(&mut self, ctx: &egui::Context) {
         self.listing = None;
         let (Some(loader), Some(provider), true) =
@@ -188,6 +193,9 @@ impl ModelPicker {
     /// The levels the chosen model takes. A model typed by hand, or one whose
     /// list has not arrived, is offered every level and its CLI decides.
     fn efforts(&self) -> Vec<EffortLevel> {
+        if !self.offers_effort() {
+            return vec![];
+        }
         let Some(catalog) = self.catalog() else {
             // A saved level the usual ones leave out stays until the list says
             // whether the model takes it.
@@ -223,7 +231,9 @@ impl ModelPicker {
             self.load(ui.ctx());
         }
         self.poll();
-        if ui.available_width() >= 320.0 {
+        if !self.offers_effort() {
+            self.model_menu(ui);
+        } else if ui.available_width() >= 320.0 {
             ui.columns(2, |columns| {
                 self.model_menu(&mut columns[0]);
                 self.effort_slider(&mut columns[1]);
@@ -641,6 +651,18 @@ pub(crate) mod tests {
         // names are Codex's own.
         let picker = loaded(Provider::Codex);
         assert_eq!(ids(picker.efforts()), ["low", "ultra", "persistent", "max"]);
+    }
+
+    #[test]
+    fn a_model_only_agent_never_gets_fallback_or_saved_effort_levels() {
+        let mut picker = ModelPicker::default()
+            .with_choice(Provider::Cursor, ModelOptions::named("auto", "high"));
+        assert!(picker.offered() && picker.efforts().is_empty());
+        picker.listing = Some(Listing::Failed("No model list".into()));
+        assert_eq!(
+            picker.options(Provider::Cursor),
+            ModelOptions::named("auto", "")
+        );
     }
 
     #[test]

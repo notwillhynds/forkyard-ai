@@ -2,7 +2,7 @@
 
 Every supported agent implements `AgentAdapter` in its own module under
 `crates/shared/forkyard-agents/src/adapters/`. `mod.rs` defines the contract, shared launch
-setup, and registry. Codex, Claude, OpenCode, Pi, and Antigravity each own their CLI arguments,
+setup, and registry. Each adapter owns its CLI arguments,
 configuration, hooks or extensions, native event decoding, transcript discovery,
 and transcript parsing. Provider-specific settings encoding also belongs there.
 
@@ -114,7 +114,7 @@ standalone session, run `codex -c mcp_servers.design-tools.enabled=true`.
 A name that Codex's `config.toml` does not define is skipped, because Codex
 refuses to start when told about one. Claude Code ignores a name it does not have.
 
-OpenCode, Pi and Antigravity cannot be told this as they start. Listing a server
+OpenCode, Pi, Antigravity, Cursor and Grok Build cannot be told this as they start. Listing a server
 for one of them makes its sessions fail to start, with a message that says so.
 An adapter adds an agent here by answering `scope_mcp_servers`.
 
@@ -162,6 +162,44 @@ permission and setup prompts in **Agent → Terminal**. Forkyard questions go th
 
 See [Antigravity hooks](https://antigravity.google/docs/hooks) and the
 [CLI reference](https://antigravity.google/docs/cli/reference/).
+
+## Cursor
+
+Choose **Cursor** to run the interactive `cursor-agent` CLI. Forkyard uses that
+name because both Cursor and Grok Build can install an `agent` alias.
+Check `cursor-agent --version` and `cursor-agent status` in a terminal. The adapter
+targets the standalone Cursor Agent CLI with interactive chat and hooks
+(2026.03.11-6dfa30c). A worker-only command cannot run these sessions.
+
+Cursor loads hooks from its user or project settings. On the first launch,
+Forkyard adds guarded entries to `~/.cursor/hooks.json`, keeping existing hooks
+and leaving the checkout alone. Only a Forkyard launch supplies the helper
+and context paths. The start hook provides session instructions and the other
+hooks report turns, tools and the path of Cursor's JSONL transcript. To remove
+the integration, remove the entries containing `FORKYARD_CURSOR_HELPER`.
+Starting another Cursor session in Forkyard adds them again.
+
+Cursor accepts a model ID, uses the first project folder as its workspace and
+resumes with `--resume` and the saved chat ID. Cursor skips the start hook on
+resume, so start a new chat to pick up changes to Forkyard's instructions.
+Cursor uses Forkyard's shell commands.
+The CLI has no per-session switch for the legacy Forkyard MCP server.
+
+## Grok Build
+
+Install [Grok Build](https://docs.grok.com/build/overview) and sign in with
+`grok login` if needed. The adapter targets `grok` 1.0.121. It passes Forkyard
+instructions with `--rules` and loads a private [hook plugin](https://docs.grok.com/build/features/hooks)
+for each launch. A dedicated process keeps the session's hook inbox and
+credentials separate from other sessions. Accept folder trust in the terminal
+before expecting hooks to report activity.
+
+Grok restores the original instructions and additional folders on resume.
+Start a new session to pick up changes to either. Chat reads user and
+assistant text from `updates.jsonl`. Only the
+outer turn updates the dashboard. Grok's model list supplies IDs. The picker
+offers [reasoning levels](https://docs.grok.com/developers/model-capabilities/text/reasoning)
+for known models.
 
 ## Validation
 

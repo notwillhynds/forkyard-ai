@@ -2,7 +2,10 @@
 //! must not leak into the observer, supervisor, or UI.
 mod antigravity;
 mod claude;
+mod cli_models;
 mod codex;
+mod cursor;
+mod grok;
 mod opencode;
 mod pi;
 pub use codex::account_limits;
@@ -86,6 +89,11 @@ pub trait AgentAdapter: Sync {
     /// refuses a model choice for an adapter that would ignore it.
     fn takes_model_options(&self) -> bool {
         false
+    }
+
+    /// Some CLIs accept a model ID but have no separate reasoning control.
+    fn takes_reasoning_effort(&self) -> bool {
+        self.takes_model_options()
     }
 
     /// Sets up what a launch cannot give one session, in the user's own
@@ -241,6 +249,8 @@ pub fn adapters() -> &'static [&'static dyn AgentAdapter] {
         &opencode::OpenCodeAdapter,
         &pi::PiAdapter,
         &antigravity::AntigravityAdapter,
+        &cursor::CursorAdapter,
+        &grok::GrokAdapter,
     ]
 }
 

@@ -583,12 +583,15 @@ const NAME_LIMIT: usize = 40;
 /// What a preset starts, to read: "Claude Code · opus · high effort".
 pub fn summary(preset: &AgentPreset) -> String {
     let mut parts = vec![preset.provider.label().to_owned()];
-    if forkyard_agents::adapter(preset.provider).takes_model_options() {
+    let adapter = forkyard_agents::adapter(preset.provider);
+    if adapter.takes_model_options() {
         parts.push(if preset.model.is_empty() {
             "default model".into()
         } else {
             preset.model.clone()
         });
+    }
+    if adapter.takes_reasoning_effort() {
         parts.push(if preset.reasoning_effort.is_empty() {
             "default effort".into()
         } else {
@@ -1048,6 +1051,12 @@ mod tests {
         assert!(dialog.model_options().is_none());
         let output = draw(&mut dialog, vec![]);
         assert!(find(&output, "claude-next").is_none() && find(&output, "Model").is_some());
+        dialog.provider = Provider::Cursor;
+        let output = draw(&mut dialog, vec![]);
+        assert!(find(&output, "Model").is_some() && find(&output, "Effort").is_none());
+        dialog.provider = Provider::Grok;
+        let output = draw(&mut dialog, vec![]);
+        assert!(find(&output, "Model").is_some() && find(&output, "Effort").is_some());
         dialog.provider = Provider::Antigravity;
         for _ in 0..3 {
             draw(&mut dialog, vec![]);
@@ -1468,6 +1477,10 @@ mod tests {
         let presets = [deep.clone(), quick.clone()];
         assert_eq!(summary(&deep), "Codex · gpt-retired · max effort");
         assert_eq!(summary(&quick), "Pi");
+        assert_eq!(
+            summary(&preset("Auto", Provider::Cursor, "auto", "")),
+            format!("{} · auto", Provider::Cursor.label())
+        );
         assert_eq!(
             summary(&preset("Plain", Provider::Claude, "", "")),
             "Claude Code · default model · default effort"

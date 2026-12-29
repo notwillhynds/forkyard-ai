@@ -203,13 +203,8 @@ impl Editor {
                         .width(ui.available_width())
                         .selected_text(n.preset.as_deref().unwrap_or(n.provider.label()))
                         .show_ui(ui, |ui| {
-                            for provider in [
-                                Provider::Codex,
-                                Provider::Claude,
-                                Provider::OpenCode,
-                                Provider::Pi,
-                                Provider::Antigravity,
-                            ] {
+                            for adapter in forkyard_agents::adapters() {
+                                let provider = adapter.provider();
                                 if n.one_shot()
                                     && !matches!(provider, Provider::Claude | Provider::Codex)
                                 {

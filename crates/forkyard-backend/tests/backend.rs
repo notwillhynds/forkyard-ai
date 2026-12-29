@@ -1347,6 +1347,7 @@ fn viewers_share_agent_presets_and_a_default_that_follows_its_preset() {
         vec![quick.clone(), quick.clone()],
         vec![preset("Model", Provider::Pi, "some-model", "")],
         vec![preset("Effort", Provider::Antigravity, "", "high")],
+        vec![preset("Cursor", Provider::Cursor, "auto", "high")],
         vec![preset("", Provider::Codex, "", "")],
         vec![quick.clone(), preset("Flag", Provider::Codex, "--yolo", "")],
     ] {

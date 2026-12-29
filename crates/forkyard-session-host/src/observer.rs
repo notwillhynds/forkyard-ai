@@ -296,7 +296,11 @@ fn observe_once(
                 if count == 0 {
                     break;
                 }
-                if bytes.last() != Some(&b'\n') {
+                // Some CLIs join complete JSON rows with newlines, leaving
+                // the last one unterminated. Accept a complete object at EOF
+                // but never consume a partial write.
+                let parsed = serde_json::from_slice::<Value>(&bytes);
+                if bytes.last() != Some(&b'\n') && !matches!(&parsed, Ok(Value::Object(_))) {
                     // Make progress past an oversized row, but retry a partial row
                     // which the provider may still be writing.
                     if count >= 4 * 1024 * 1024 {
@@ -306,7 +310,7 @@ fn observe_once(
                 }
                 let key = format!("transcript:{}:{}", path.display(), offset);
                 *offset += count as u64;
-                if let Ok(raw) = serde_json::from_slice::<Value>(&bytes) {
+                if let Ok(raw) = parsed {
                     let kinds = decode_transcript(provider, &raw, &key);
                     publish(session_id, &key, kinds, raw, log, sender)?;
                 }
@@ -363,6 +367,46 @@ fn publish(
 mod tests {
     use super::*;
     use forkyard_protocol::agent::seed_observer_transcript;
+
+    #[test]
+    fn cursor_reads_the_final_message_without_a_newline_and_retries_partial_writes() {
+        let directory = tempfile::tempdir().unwrap();
+        let inbox = directory.path().join("inbox");
+        fs::create_dir(&inbox).unwrap();
+        let transcript = directory.path().join("chat.jsonl");
+        let hook = serde_json::json!({"hook_event_name":"stop","status":"completed","transcript_path":transcript});
+        fs::write(inbox.join("stop.json"), hook.to_string()).unwrap();
+        let log = Arc::new(Mutex::new(EventLog::open(directory.path()).unwrap()));
+        let (sender, _updates) = std::sync::mpsc::channel();
+        let id = SessionId::new_v4();
+        let mut cursors = ObserverCursors::default();
+        let mut observe = || {
+            observe_once(
+                id,
+                Provider::Cursor,
+                directory.path(),
+                &mut cursors,
+                &log,
+                &sender,
+            )
+            .unwrap();
+        };
+        let user = serde_json::json!({"role":"user","message":{"content":[{"type":"text","text":"<user_query>\nRead it\n</user_query>"}]}});
+        let assistant = serde_json::json!({"role":"assistant","message":{"content":[{"type":"tool_use","input":{"private":true}},{"type":"text","text":"Done"}]}});
+        fs::write(&transcript, user.to_string()).unwrap();
+        observe();
+        fs::write(&transcript, format!("{user}\n{{")).unwrap();
+        observe();
+        assert_eq!(log.lock().unwrap().events.len(), 2);
+        fs::write(&transcript, format!("{user}\n{assistant}")).unwrap();
+        observe();
+        observe();
+        assert!(matches!(log.lock().unwrap().events.as_slice(), [
+            AgentEvent {kind: AgentEventKind::TurnFinished{..},..},
+            AgentEvent {kind: AgentEventKind::Message {role: forkyard_agents::MessageRole::User, text: first, ..},..},
+            AgentEvent {kind: AgentEventKind::Message {role: forkyard_agents::MessageRole::Assistant, text: last, ..},..},
+        ] if first=="Read it" && last=="Done"));
+    }
 
     #[test]
     fn passes_without_new_events_do_not_write_to_disk() {

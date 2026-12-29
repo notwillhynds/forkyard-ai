@@ -16,7 +16,7 @@
 
 ![The dashboard factory floor with agents at their desks, waiting for a reply or resting after a finished task](docs/images/dashboard.png)
 
-Forkyard runs the real command-line tools, with your existing logins: **Codex**, **Claude Code**, **OpenCode**, **Pi** and **Antigravity**. It is a native app written in Rust, with no web view.
+Forkyard runs **Codex**, **Claude Code**, **OpenCode**, **Pi**, **Antigravity**, **Cursor** and **Grok Build** through their own command-line tools with your existing logins. It is a native app written in Rust, with no web view.
 
 ## What it does
 
@@ -57,6 +57,8 @@ You need Git and at least one agent CLI, installed and signed in:
 | [OpenCode](https://opencode.ai/docs/) | |
 | [Pi](https://github.com/earendil-works/pi) | 1.5.2 or later |
 | [Antigravity CLI](https://antigravity.google/docs/cli/reference/) (`agy`) | 1.5.4 or later |
+| [Cursor Agent](docs/coding-agent-adapters.md#cursor) (`cursor-agent`) | Tested with 2026.03.11-6dfa30c |
+| [Grok Build](https://docs.grok.com/build/cli/reference) (`grok`) | Tested with 1.0.121 |
 
 Then download Forkyard from the [latest release](https://github.com/ehynds2077/forkyard-ai/releases/latest).
 

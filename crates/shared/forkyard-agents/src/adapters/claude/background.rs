@@ -3,14 +3,9 @@
 //! then outlives the terminal it was in, and while that copy is alive Claude
 //! Code refuses to open it again with the settings a launch passes.
 use crate::LaunchPlan;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
-use std::{
-    io::Read,
-    process::Stdio,
-    sync::mpsc,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 /// A healthy CLI answers either question in about a tenth of a second.
 const ANSWER: Duration = Duration::from_secs(5);
@@ -72,37 +67,7 @@ fn ask(plan: &LaunchPlan, args: &[&str]) -> Result<Vec<u8>> {
         args: args.iter().map(Into::into).collect(),
         ..plan.clone()
     };
-    let mut child = question
-        .command()?
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .with_context(|| format!("Run {asked}"))?;
-    let mut output = child.stdout.take().context("Open output")?;
-    let (sender, answer) = mpsc::sync_channel(1);
-    std::thread::spawn(move || {
-        let mut bytes = vec![];
-        let _ = output.read_to_end(&mut bytes);
-        let _ = sender.send(bytes);
-    });
-    let deadline = Instant::now() + ANSWER;
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            bail!("Claude Code did not answer {asked}");
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    };
-    ensure!(status.success(), "Claude Code refused {asked}");
-    // Something it started may keep the output open after it has gone.
-    answer
-        .recv_timeout(Duration::from_secs(1))
-        .with_context(|| format!("Read the answer to {asked}"))
+    crate::process::query(&question, &asked, ANSWER)
 }
 
 #[cfg(all(test, unix))]

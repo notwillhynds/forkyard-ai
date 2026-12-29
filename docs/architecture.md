@@ -38,13 +38,13 @@ The backend and the session host never depend on each other, only on `shared/`. 
 Each agent runs its own CLI in a real terminal. Forkyard follows along without replacing it:
 
 - **Codex** runs with a private app-server for each session. The terminal and Forkyard both connect to it, over a Unix socket on macOS and an authenticated loopback WebSocket on Windows.
-- **Claude Code, OpenCode, Pi and Antigravity** report activity through hooks or an extension, and Forkyard reads their saved transcripts.
+- **Claude Code, OpenCode, Pi, Antigravity, Cursor and Grok Build** report activity through hooks or an extension, and Forkyard reads their saved transcripts.
 
 [Coding-agent adapters](coding-agent-adapters.md) explains how to add another.
 
 Agents talk back by running `forkyard` commands, such as `forkyard ask-user`, in their shell. Each session gets a token of its own, and the backend checks what that session is allowed to do. `forkyard commands` lists them.
 
-Claude Code and Codex are launched with permission to run exactly these commands without asking. Nothing else is pre-approved. Forkyard changes two things in your global configuration: it adds `rules/forkyard.rules` to your Codex home, which also applies to Codex sessions outside Forkyard, and it marks its own worktree folder as trusted in Claude Code.
+Claude Code and Codex are launched with permission to run exactly these commands without asking. Nothing else is pre-approved. Forkyard adds `rules/forkyard.rules` to your Codex home, which also applies to Codex sessions outside Forkyard, and marks its own worktree folder as trusted in Claude Code. When you start [Cursor](coding-agent-adapters.md#cursor), it adds hooks to `~/.cursor/hooks.json` that forward events only for Forkyard launches.
 
 ## Where data is stored
 

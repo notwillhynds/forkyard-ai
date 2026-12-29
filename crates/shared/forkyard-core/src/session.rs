@@ -21,6 +21,9 @@ pub enum Provider {
     OpenCode,
     Pi,
     Antigravity,
+    Cursor,
+    #[serde(alias = "grok_build")]
+    Grok,
 }
 
 impl Provider {
@@ -31,6 +34,8 @@ impl Provider {
             Self::OpenCode => "OpenCode",
             Self::Pi => "Pi",
             Self::Antigravity => "Antigravity",
+            Self::Cursor => "Cursor",
+            Self::Grok => "Grok Build",
         }
     }
 }

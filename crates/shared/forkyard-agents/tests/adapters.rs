@@ -11,24 +11,29 @@ fn agents_get_forkyard_credentials_in_their_shell_and_mcp_tools_only_on_request(
         let launch = |mcp: bool| {
             let directory = tempfile::tempdir().unwrap();
             let folders = vec![directory.path().to_path_buf()];
-            let plan = adapter(provider)
-                .launch(&LaunchContext {
-                    session_id: uuid::Uuid::new_v4(),
-                    folders: &folders,
-                    prompt: "Task",
-                    instructions: "Coordinate carefully",
-                    resume_id: None,
-                    helper,
-                    session_state_directory: directory.path(),
-                    session_directory: directory.path(),
-                    control_address: "127.0.0.1:12345",
-                    control_token: "session-capability",
-                    manager: false,
-                    mcp,
-                    commands: &[],
-                    model: None,
-                })
-                .unwrap();
+            let plan = adapter(provider).launch(&LaunchContext {
+                session_id: uuid::Uuid::new_v4(),
+                folders: &folders,
+                prompt: "Task",
+                instructions: "Coordinate carefully",
+                resume_id: None,
+                helper,
+                session_state_directory: directory.path(),
+                session_directory: directory.path(),
+                control_address: "127.0.0.1:12345",
+                control_token: "session-capability",
+                manager: false,
+                mcp,
+                commands: &[],
+                model: None,
+            });
+            if provider == Provider::Cursor && mcp {
+                // Cursor supports shell commands only. Never install a global
+                // server in response to a legacy session's MCP request.
+                assert!(plan.unwrap_err().to_string().contains("shell commands"));
+                return false;
+            }
+            let plan = plan.unwrap();
             assert_eq!(
                 plan.env
                     .get(std::ffi::OsStr::new("FORKYARD_CONTROL_ADDR"))
@@ -54,7 +59,7 @@ fn agents_get_forkyard_credentials_in_their_shell_and_mcp_tools_only_on_request(
                 || configured.contains("FORKYARD_MCP")
                 || configured.contains("mcp_servers.forkyard")
         };
-        assert!(launch(true), "{provider:?} lost its MCP tools");
+        assert_eq!(launch(true), provider != Provider::Cursor, "{provider:?}");
         assert!(!launch(false), "{provider:?} still offers MCP tools");
     }
 }
@@ -173,7 +178,7 @@ fn codex_is_told_about_the_servers_in_the_home_it_is_launched_with() {
 /// A chosen model and effort reach each CLI as its own options, ahead of the
 /// prompt, and on a resume too. An agent that takes none is launched as before.
 #[test]
-fn a_chosen_model_and_effort_reach_claude_and_codex_as_their_own_options() {
+fn a_chosen_model_and_effort_reach_the_agents_as_their_own_options() {
     let directory = tempfile::tempdir().unwrap();
     let folders = vec![directory.path().to_path_buf()];
     let options = forkyard_core::ModelOptions {
@@ -214,6 +219,16 @@ fn a_chosen_model_and_effort_reach_claude_and_codex_as_their_own_options() {
         let codex = adapter(Provider::Codex).launch(&context).unwrap().args;
         assert!(pair(&codex, "-c", r#"model="fable""#).is_some());
         assert!(pair(&codex, "-c", r#"model_reasoning_effort="xhigh""#).is_some());
+
+        let cursor = adapter(Provider::Cursor).launch(&context).unwrap().args;
+        assert!(pair(&cursor, "--model", "fable").is_some());
+        assert!(!cursor.iter().any(|arg| arg == "xhigh"));
+        assert!(cursor.ends_with(&["agent".into(), "--".into(), context.prompt.into()]));
+
+        let grok = adapter(Provider::Grok).launch(&context).unwrap().args;
+        assert!(pair(&grok, "--model", "fable").is_some());
+        assert!(pair(&grok, "--reasoning-effort", "xhigh").is_some());
+        assert!(grok.ends_with(&["--".into(), context.prompt.into()]));
     }
     let only_effort = forkyard_core::ModelOptions {
         model: None,
@@ -232,7 +247,10 @@ fn a_chosen_model_and_effort_reach_claude_and_codex_as_their_own_options() {
         let takes = adapter(provider).takes_model_options();
         assert_eq!(
             takes,
-            matches!(provider, Provider::Claude | Provider::Codex)
+            matches!(
+                provider,
+                Provider::Claude | Provider::Codex | Provider::Cursor | Provider::Grok
+            )
         );
         let chosen = adapter(provider).launch(&context).unwrap().args;
         let plain = adapter(provider)
@@ -282,7 +300,7 @@ fn providers_keep_prompts_as_data_and_observation_credentials_out_of_arguments()
             control_address: "127.0.0.1:12345",
             control_token: "private-capability-token",
             manager: false,
-            mcp: true,
+            mcp: provider != Provider::Cursor,
             commands: &[],
             model: None,
         };
@@ -665,8 +683,185 @@ fn antigravity_transcript_keeps_completed_visible_messages_by_step_index() {
 }
 
 #[test]
+fn cursor_and_grok_keep_account_and_permission_choices_with_the_cli() {
+    let temp = tempfile::tempdir().unwrap();
+    let folders = [temp.path().join("workspace"), temp.path().join("extra")];
+    let context = LaunchContext {
+        session_id: uuid::Uuid::new_v4(),
+        folders: &folders,
+        prompt: "logout",
+        instructions: "Coordinate carefully",
+        resume_id: None,
+        helper: std::path::Path::new("/Forkyard App/forkyard"),
+        session_state_directory: temp.path(),
+        session_directory: temp.path(),
+        control_address: "127.0.0.1:12345",
+        control_token: "private-token",
+        manager: true,
+        mcp: false,
+        commands: &[],
+        model: None,
+    };
+    let read =
+        |path| serde_json::from_slice::<serde_json::Value>(&std::fs::read(path).unwrap()).unwrap();
+    let cursor = adapter(Provider::Cursor);
+    assert_eq!(cursor.executable_name(), "cursor-agent");
+    let launch = cursor.launch(&context).unwrap();
+    assert!(
+        launch
+            .args
+            .ends_with(&["agent".into(), "--".into(), "logout".into()])
+    );
+    assert_eq!(
+        read(temp.path().join("cursor-context.json"))["additional_context"],
+        context.instructions
+    );
+    assert!(
+        !launch
+            .args
+            .iter()
+            .any(|arg| arg == "--force" || arg == "--trust")
+    );
+
+    let grok = adapter(Provider::Grok);
+    assert_eq!(grok.executable_name(), "grok");
+    let launch = grok.launch(&context).unwrap();
+    assert!(launch.args.iter().any(|arg| arg == "--no-leader"));
+    assert!(
+        !launch
+            .args
+            .iter()
+            .any(|arg| arg == "--always-approve" || arg == "--trust")
+    );
+    let args = &launch.args;
+    assert!(
+        args.windows(2)
+            .any(|p| p[0] == "--rules" && p[1] == context.instructions)
+    );
+    assert!(
+        args.windows(2)
+            .any(|p| p[0] == "--add-dir" && p[1] == folders[1])
+    );
+    let plugin = args.iter().position(|arg| arg == "--plugin-dir").unwrap();
+    let hooks = read(std::path::Path::new(&args[plugin + 1]).join("hooks/hooks.json"));
+    assert!(
+        hooks["hooks"]["Stop"][0]["hooks"][0]["command"]
+            .as_str()
+            .unwrap()
+            .ends_with(" --hook")
+    );
+    assert!(!hooks.to_string().contains(context.control_token));
+    let resume = grok
+        .launch(&LaunchContext {
+            resume_id: Some("saved"),
+            prompt: "",
+            ..context
+        })
+        .unwrap();
+    assert!(
+        !resume
+            .args
+            .iter()
+            .any(|arg| arg == "--add-dir" || arg == "--session-id")
+    );
+    assert!(!folders[0].exists());
+}
+
+#[test]
+fn cursor_hooks_link_the_saved_chat_and_report_activity() {
+    let hook = |value| decode_hook(Provider::Cursor, &value);
+    let start = json!({"hook_event_name":"sessionStart","conversation_id":"chat","generation_id":"turn","transcript_path":null});
+    assert!(
+        matches!(hook(start).as_slice(), [AgentEventKind::SessionStarted{provider_session_id, ..}] if provider_session_id=="chat")
+    );
+    let submit =
+        json!({"hook_event_name":"beforeSubmitPrompt","conversation_id":"chat","prompt":"read"});
+    assert!(matches!(
+        hook(submit).as_slice(),
+        [
+            AgentEventKind::SessionStarted { .. },
+            AgentEventKind::TurnStarted
+        ]
+    ));
+    let pre = json!({"hook_event_name":"preToolUse","tool_name":"Read","tool_use_id":"t","tool_input":{"path":"file"}});
+    assert!(
+        matches!(hook(pre).as_slice(), [AgentEventKind::ToolStarted{id, name, input}] if id=="t" && name=="Read" && input["path"]=="file")
+    );
+    let fail =
+        json!({"hook_event_name":"postToolUseFailure","tool_use_id":"t","error_message":"missing"});
+    assert!(
+        matches!(hook(fail).as_slice(), [AgentEventKind::ToolFinished{id, success:false,output}] if id=="t" && output=="missing")
+    );
+    assert!(matches!(
+        hook(json!({"hook_event_name":"stop","status":"completed"})).as_slice(),
+        [AgentEventKind::TurnFinished { .. }]
+    ));
+    assert!(matches!(
+        hook(json!({"hook_event_name":"stop","status":"error"})).as_slice(),
+        [AgentEventKind::Error { .. }]
+    ));
+}
+
+#[test]
+fn grok_ignores_child_sessions_and_shutdown_and_reads_only_visible_updates() {
+    let hook = |value| decode_hook(Provider::Grok, &value);
+    let start = json!({"hook_event_name":"SessionStart","session_id":"saved","source":"load"});
+    assert!(
+        matches!(hook(start).as_slice(), [AgentEventKind::SessionStarted{provider_session_id,..}] if provider_session_id=="saved")
+    );
+    let child = json!({"hook_event_name":"UserPromptSubmit","agent_type":"task","transcript_path":std::env::temp_dir().join("child.jsonl")});
+    assert!(hook(child.clone()).is_empty());
+    assert!(adapter(Provider::Grok).transcript_path(&child).is_none());
+    // The first hook can arrive before a transcript path exists. Text comes
+    // from the subsequent updates, including the first user message.
+    assert!(matches!(
+        hook(json!({"hook_event_name":"UserPromptSubmit","prompt":"hello"})).as_slice(),
+        [AgentEventKind::TurnStarted]
+    ));
+    assert!(hook(json!({"hook_event_name":"Stop","reason":"shutdown"})).is_empty());
+    assert!(matches!(
+        hook(json!({"hook_event_name":"Stop","reason":"end_turn","last_assistant_message":"reply"})).as_slice(),
+        [AgentEventKind::TurnFinished { summary: Some(text) }] if text == "reply"
+    ));
+    assert!(
+        matches!(hook(json!({"hook_event_name":"StopFailure","error_details":"rate limit"})).as_slice(), [AgentEventKind::Error{message}] if message=="rate limit")
+    );
+    assert!(matches!(
+        hook(json!({"hook_event_name":"Notification","notification_type":"permission_prompt"}))
+            .as_slice(),
+        [AgentEventKind::NeedsInput { .. }]
+    ));
+    let row = |kind| {
+        decode_transcript(
+            Provider::Grok,
+            &json!({"method":"session/update","params":{
+                "_meta":{"eventId":"evt","promptId":"turn"},
+                "update":{"sessionUpdate":kind,"content":{"type":"text","text":"hello"}}
+            }}),
+            "source",
+        )
+    };
+    assert!(
+        matches!(row("user_message_chunk").as_slice(), [AgentEventKind::Message{role:MessageRole::User, id, append:false, ..}] if id=="evt")
+    );
+    assert!(
+        matches!(row("agent_message_chunk").as_slice(), [AgentEventKind::Message{role:MessageRole::Assistant, id, text, append:true}] if id=="turn" && text=="hello")
+    );
+    assert!(row("agent_thought_chunk").is_empty());
+    assert!(row("tool_call_update").is_empty());
+}
+
+#[test]
 fn registry_providers_round_trip_without_changing_persisted_names() {
-    let expected = ["codex", "claude", "opencode", "pi", "antigravity"];
+    let expected = [
+        "codex",
+        "claude",
+        "opencode",
+        "pi",
+        "antigravity",
+        "cursor",
+        "grok",
+    ];
     let actual: Vec<_> = adapters()
         .iter()
         .map(|adapter| serde_json::to_value(adapter.provider()).unwrap())

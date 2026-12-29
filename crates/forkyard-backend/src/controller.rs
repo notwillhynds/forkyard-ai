@@ -293,11 +293,9 @@ impl Controller {
     pub fn set_agent_presets(&mut self, presets: Vec<AgentPreset>) -> Result<()> {
         AgentPreset::validate_all(&presets)?;
         for preset in &presets {
-            ensure!(
-                preset.options().is_none() || adapter(preset.provider).takes_model_options(),
-                "Forkyard cannot choose a model for {}",
-                preset.provider.label()
-            );
+            if let Some(options) = preset.options() {
+                ensure_model_support(preset.provider, &options)?;
+            }
         }
         self.update_settings(|settings| {
             // The default follows its preset to another agent, and is the
@@ -763,14 +761,10 @@ impl Controller {
         );
         if let Some(options) = &model_options {
             ensure!(
-                kind == SessionKind::Agent && adapter(provider).takes_model_options(),
-                "Forkyard cannot choose a model for {}",
-                if kind == SessionKind::Agent {
-                    provider.label()
-                } else {
-                    "a terminal"
-                }
+                kind == SessionKind::Agent,
+                "Forkyard cannot choose a model for a terminal"
             );
+            ensure_model_support(provider, options)?;
             options.validate()?;
         }
         let project_id = if role == SessionRole::Coordinator {
@@ -1011,14 +1005,18 @@ impl Controller {
         // Tests must never touch the user's own configuration of an agent.
         if !cfg!(test) && session.kind == SessionKind::Agent {
             // What it sets up is not per launch, so it covers every kind of
-            // session. Best effort: without it the agent asks before it works
-            // in a worktree, or keeps Forkyard's commands in its sandbox, where
-            // they say so when they fail.
+            // session. The terminal is still usable if setup fails, but hook
+            // failures can prevent the dashboard from tracking a session.
             let worktrees = self.data_root.join("worktrees");
-            let _ = adapter.prepare(&UserSetup {
+            if let Err(error) = adapter.prepare(&UserSetup {
                 commands: &forkyard_protocol::tools::every_shell_command(),
                 worktrees: &std::fs::canonicalize(&worktrees).unwrap_or(worktrees),
-            });
+            }) {
+                self.notice = Some(format!(
+                    "Could not set up {}. {error:#}",
+                    session.provider.label()
+                ));
+            }
         }
         let blank_agent = session.kind == SessionKind::Agent && prompt.is_empty();
         let waits_for_prompt = blank_agent && adapter.session_start_requires_prompt();
@@ -2554,6 +2552,22 @@ impl Controller {
             _ => anyhow::bail!("Unknown Forkyard tool"),
         }
     }
+}
+
+/// A session, saved preset and repair agent must all accept the same choices.
+pub(crate) fn ensure_model_support(provider: Provider, options: &ModelOptions) -> Result<()> {
+    let agent = adapter(provider);
+    ensure!(
+        agent.takes_model_options(),
+        "Forkyard cannot choose a model for {}",
+        provider.label()
+    );
+    ensure!(
+        options.reasoning_effort.is_none() || agent.takes_reasoning_effort(),
+        "Forkyard cannot choose a reasoning effort for {}",
+        provider.label()
+    );
+    Ok(())
 }
 
 /// A todo as an agent reads it. Its list is implied by where it is printed.
@@ -4326,10 +4340,7 @@ mod tests {
         let (mut controller, existing) = fixture(directory.path());
         let project = controller.workspace.session(existing).unwrap().project_id;
         let request = |provider, kind, model: &str, effort: &str| SessionRequest {
-            model_options: Some(ModelOptions {
-                model: Some(model.into()),
-                reasoning_effort: Some(effort.into()),
-            }),
+            model_options: ModelOptions::named(model, effort),
             project_id: project,
             title: "Chosen model".into(),
             prompt: "Task".into(),
@@ -4341,18 +4352,22 @@ mod tests {
             parent: None,
             todo: None,
         };
-        for provider in forkyard_agents::adapters()
-            .iter()
-            .map(|adapter| adapter.provider())
-        {
+        for agent in forkyard_agents::adapters() {
+            let provider = agent.provider();
             // The level is whatever the agent's own CLI names, not a list of Forkyard's.
-            let created = controller.create_session(request(
-                provider,
-                SessionKind::Agent,
-                "fable",
-                "persistent",
-            ));
-            if !matches!(provider, Provider::Claude | Provider::Codex) {
+            let effort = if agent.takes_reasoning_effort() {
+                "persistent"
+            } else {
+                let error = controller
+                    .create_session(request(provider, SessionKind::Agent, "fable", "high"))
+                    .unwrap_err()
+                    .to_string();
+                assert!(error.contains(provider.label()), "{error}");
+                ""
+            };
+            let created =
+                controller.create_session(request(provider, SessionKind::Agent, "fable", effort));
+            if !agent.takes_model_options() {
                 let error = created.unwrap_err().to_string();
                 assert!(error.contains(provider.label()), "{error}");
                 assert!(
@@ -4375,7 +4390,10 @@ mod tests {
             let saved = controller.store.load().unwrap();
             let options = saved.session(id).unwrap().model_options.clone().unwrap();
             assert_eq!(options.model.as_deref(), Some("fable"));
-            assert_eq!(options.reasoning_effort.as_deref(), Some("persistent"));
+            assert_eq!(
+                options.reasoning_effort.as_deref().unwrap_or_default(),
+                effort
+            );
             // Workspaces and older viewers know the choice by its first name.
             let stored = serde_json::to_value(saved.session(id).unwrap()).unwrap();
             assert_eq!(stored["model_options"]["model"], "fable");

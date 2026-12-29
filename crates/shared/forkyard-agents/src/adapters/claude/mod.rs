@@ -238,7 +238,7 @@ impl AgentAdapter for ClaudeAdapter {
     }
 }
 
-fn decode_hook(raw: &Value) -> Vec<AgentEventKind> {
+pub(super) fn decode_hook(raw: &Value) -> Vec<AgentEventKind> {
     let event = raw["hook_event_name"].as_str().unwrap_or("");
     let id = raw["tool_use_id"]
         .as_str()

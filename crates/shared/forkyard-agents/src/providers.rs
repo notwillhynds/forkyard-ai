@@ -128,7 +128,13 @@ pub fn search_paths() -> Vec<PathBuf> {
     };
     let mut extra = Vec::new();
     if let Some(home) = home {
-        for directory in [".local/bin", ".opencode/bin", ".cargo/bin", ".volta/bin"] {
+        for directory in [
+            ".local/bin",
+            ".opencode/bin",
+            ".grok/bin",
+            ".cargo/bin",
+            ".volta/bin",
+        ] {
             extra.push(PathBuf::from(&home).join(directory));
         }
     }
@@ -146,6 +152,10 @@ pub fn search_paths() -> Vec<PathBuf> {
         PathBuf::from("/opt/homebrew/bin"),
         PathBuf::from("/usr/local/bin"),
     ]);
+    // A drag-and-drop install has no ~/.local/bin/forkyard launcher. Agents
+    // still need the app's CLI for questions and session coordination.
+    #[cfg(target_os = "macos")]
+    extra.push(PathBuf::from("/Applications/Forkyard.app/Contents/MacOS"));
     for directory in extra {
         if !paths.contains(&directory) {
             paths.push(directory);
@@ -353,6 +363,9 @@ mod platform_tests {
         {
             let home = PathBuf::from(std::env::var_os("HOME").unwrap());
             assert!(paths.contains(&home.join(".cargo/bin")));
+            assert!(paths.contains(&home.join(".grok/bin")));
+            #[cfg(target_os = "macos")]
+            assert!(paths.contains(&PathBuf::from("/Applications/Forkyard.app/Contents/MacOS")));
             assert!(paths.contains(&PathBuf::from("/opt/homebrew/bin")));
         }
         let joined = search_path_env();

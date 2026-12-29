@@ -218,7 +218,9 @@ the eight most recent runs plus older runs with unarchived agents.
 
 ## Sessions
 
-A session is one agent conversation with its own terminal. Choose **New session**, then pick a project and an agent. For Claude Code and Codex you can also pick a model and effort level.
+A session is one agent conversation with its own terminal. Choose **New session**, then pick a project and an agent. Claude Code, Codex and Grok Build offer a model and reasoning effort. Cursor offers a model. Leave **Default** selected to use your CLI's settings. If the model list is unavailable, you can still type a model ID.
+
+For [Cursor](coding-agent-adapters.md#cursor) and [Grok Build](coding-agent-adapters.md#grok-build), Forkyard uses the existing sign-in for `cursor-agent` and `grok` respectively. Check **Agent → Terminal** for workspace trust and tool approval prompts.
 
 To keep an agent with its model and effort, choose **Save as preset** under them and give it a name, such as "Opus · medium". Presets then head the dialog: choose one to start with all three at once, or **Custom** to pick them yourself. **Remove** forgets the chosen preset. Settings › General can make a preset the one new sessions start with.
 
