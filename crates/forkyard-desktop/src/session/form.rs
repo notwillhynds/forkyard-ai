@@ -682,6 +682,7 @@ fn agent_combo(ui: &mut egui::Ui, id: &str, chosen: &mut Provider) -> (egui::Res
     let menu = theme::combo_box(id)
         .selected_text(chosen.label())
         .width(ui.available_width())
+        .height(280.0)
         .truncate()
         .show_ui(ui, |ui| {
             for adapter in forkyard_agents::adapters() {
