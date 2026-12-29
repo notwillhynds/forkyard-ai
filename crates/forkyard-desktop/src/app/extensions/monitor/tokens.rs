@@ -79,7 +79,7 @@ fn collect(
         } else {
             s.saved = saved(&dir.join("usage.json"), |path| {
                 let report = serde_json::from_slice(&tail(path, 16 * 1024)?).ok()?;
-                let recent = if s.provider == Provider::Claude {
+                let recent = if matches!(s.provider, Provider::Claude | Provider::Omlx) {
                     event_usage(&dir.join("events.jsonl"), s.provider)
                         .map(|(_, recent)| recent)
                         .unwrap_or_default()
@@ -89,7 +89,7 @@ fn collect(
                 Some((report, recent))
             })
             .or_else(|| {
-                if !matches!(s.provider, Provider::Claude | Provider::Pi) {
+                if !matches!(s.provider, Provider::Claude | Provider::Pi | Provider::Omlx) {
                     return None;
                 }
                 let path = dir.join("events.jsonl");
@@ -234,7 +234,7 @@ fn event_usage(path: &Path, provider: Provider) -> Option<(Report, Vec<u64>)> {
             continue;
         };
         let raw = &event["raw"];
-        if provider != Provider::Claude {
+        if !matches!(provider, Provider::Claude | Provider::Omlx) {
             report.context.last_request = usage::last_request(provider, raw);
             if report.context.last_request.is_some() {
                 break;
@@ -329,7 +329,7 @@ fn record(session: &SessionReport) -> Record<Event> {
         "Live"
     } else if !c.reported() {
         "No report"
-    } else if session.provider == Provider::Claude && c.estimated {
+    } else if matches!(session.provider, Provider::Claude | Provider::Omlx) && c.estimated {
         "Last input"
     } else {
         "Saved"
@@ -991,6 +991,29 @@ mod tests {
         assert_eq!(report.context.last_request, Some(52));
         assert!(report.context.used_percent().is_none());
         assert!(report.limits.is_empty());
+    }
+
+    #[test]
+    fn omlx_usage_shows_local_context_without_a_subscription_allowance() {
+        let root = tempfile::tempdir().unwrap();
+        let local = session(Provider::Omlx);
+        let dir = root.path().join("sessions").join(local.id.to_string());
+        fs::create_dir_all(&dir).unwrap();
+        let event = json!({"raw":{"message":{"usage":{"input_tokens":80,"output_tokens":10,"cache_read_input_tokens":40}}}});
+        fs::write(dir.join("events.jsonl"), event.to_string()).unwrap();
+        let sessions = collect(root.path(), None, vec![local]);
+        assert_eq!(
+            &record(&sessions[0]).cells[1..],
+            ["—", "120", "—", "130", "Last input"]
+        );
+        assert_eq!(sessions[0].saved.as_ref().unwrap().recent, [120]);
+        let mut tokens = Tokens {
+            provider: Some(Provider::Omlx),
+            ..Default::default()
+        };
+        tokens.reports.result = Some(sessions);
+        let view = serde_json::to_string(&tokens.panel()).unwrap();
+        assert!(!view.contains("No limits yet") && !view.contains("Sign in"));
     }
 
     #[test]

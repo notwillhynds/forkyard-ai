@@ -16,7 +16,7 @@
 
 ![The dashboard factory floor with agents at their desks, waiting for a reply or resting after a finished task](docs/images/dashboard.png)
 
-Forkyard runs the real command-line tools, with your existing logins: **Codex**, **Claude Code**, **OpenCode**, **Pi** and **Antigravity**. It is a native app written in Rust, with no web view.
+Forkyard runs the real command-line tools, with your existing logins: **Codex**, **Claude Code**, **OpenCode**, **Pi** and **Antigravity**. **oMLX** runs local models through Claude Code on Apple silicon. It is a native app written in Rust, with no web view.
 
 ## What it does
 
@@ -57,6 +57,7 @@ You need Git and at least one agent CLI, installed and signed in:
 | [OpenCode](https://opencode.ai/docs/) | |
 | [Pi](https://github.com/earendil-works/pi) | 1.5.2 or later |
 | [Antigravity CLI](https://antigravity.google/docs/cli/reference/) (`agy`) | 1.5.4 or later |
+| [oMLX](https://github.com/jundot/omlx) (with Claude Code) | 0.6.3 or later; Apple silicon |
 
 Then download Forkyard from the [latest release](https://github.com/ehynds2077/forkyard-ai/releases/latest).
 
@@ -90,7 +91,7 @@ It installs `/Applications/Forkyard.app` and adds the `forkyard` command to `~/.
 2. Press **Command+N** (Ctrl+N on Windows), choose an agent, and describe a task. Leave the task blank to start at the agent's own prompt.
 3. Follow it in the **Agent** tab, then review its work in **Changes**.
 
-Agents use your own accounts, so running them uses your plan or API credits.
+Cloud agents use your own accounts and plan or API credits. For local inference, start oMLX, choose **oMLX** in New session, and select a downloaded coding model. See [oMLX setup](docs/coding-agent-adapters.md#omlx).
 
 ## Documentation
 

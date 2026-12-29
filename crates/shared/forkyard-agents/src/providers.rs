@@ -128,7 +128,13 @@ pub fn search_paths() -> Vec<PathBuf> {
     };
     let mut extra = Vec::new();
     if let Some(home) = home {
-        for directory in [".local/bin", ".opencode/bin", ".cargo/bin", ".volta/bin"] {
+        for directory in [
+            ".local/bin",
+            ".opencode/bin",
+            ".omlx/bin",
+            ".cargo/bin",
+            ".volta/bin",
+        ] {
             extra.push(PathBuf::from(&home).join(directory));
         }
     }

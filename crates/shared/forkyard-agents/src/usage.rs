@@ -167,7 +167,7 @@ pub fn last_request(provider: forkyard_core::Provider, raw: &Value) -> Option<u6
     use forkyard_core::Provider::*;
     let usage = &raw["message"]["usage"];
     match provider {
-        Claude => claude_input(usage)?.checked_add(usage["output_tokens"].as_u64()?),
+        Claude | Omlx => claude_input(usage)?.checked_add(usage["output_tokens"].as_u64()?),
         Pi => usage["totalTokens"].as_u64(),
         _ => None,
     }

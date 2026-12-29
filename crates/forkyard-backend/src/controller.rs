@@ -4352,7 +4352,7 @@ mod tests {
                 "fable",
                 "persistent",
             ));
-            if !matches!(provider, Provider::Claude | Provider::Codex) {
+            if !adapter(provider).takes_model_options() {
                 let error = created.unwrap_err().to_string();
                 assert!(error.contains(provider.label()), "{error}");
                 assert!(

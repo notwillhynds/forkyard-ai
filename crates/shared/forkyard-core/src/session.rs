@@ -21,6 +21,7 @@ pub enum Provider {
     OpenCode,
     Pi,
     Antigravity,
+    Omlx,
 }
 
 impl Provider {
@@ -31,6 +32,7 @@ impl Provider {
             Self::OpenCode => "OpenCode",
             Self::Pi => "Pi",
             Self::Antigravity => "Antigravity",
+            Self::Omlx => "oMLX",
         }
     }
 }
