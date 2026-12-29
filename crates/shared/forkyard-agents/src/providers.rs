@@ -131,6 +131,7 @@ pub fn search_paths() -> Vec<PathBuf> {
         for directory in [
             ".local/bin",
             ".opencode/bin",
+            ".omlx/bin",
             ".grok/bin",
             ".cargo/bin",
             ".volta/bin",

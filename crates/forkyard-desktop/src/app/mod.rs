@@ -2082,6 +2082,6 @@ mod tests {
     fn the_welcome_names_every_agent() {
         let names = super::agent_names();
         assert!(names.starts_with("Codex, Claude Code, "), "{names}");
-        assert!(names.ends_with(", Cursor, or Grok Build"), "{names}");
+        assert!(names.ends_with(", oMLX, Cursor, or Grok Build"), "{names}");
     }
 }

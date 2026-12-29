@@ -216,6 +216,31 @@ fn a_chosen_model_and_effort_reach_the_agents_as_their_own_options() {
         assert!(pair(&claude, "--effort", "xhigh").unwrap() < prompt);
         assert_eq!(claude.len(), prompt + 2);
 
+        let omlx = adapter(Provider::Omlx).launch(&context).unwrap();
+        assert_eq!(
+            &omlx.args[..5],
+            &["launch", "claude", "--model", "fable", "--"]
+        );
+        // Everything after oMLX's separator is Claude's normal launch.
+        assert_eq!(&omlx.args[5..], claude);
+        let mut scoped = omlx.clone();
+        adapter(Provider::Omlx)
+            .scope_mcp_servers(&mut scoped, &[("figma", false)].into())
+            .unwrap();
+        assert_eq!(&scoped.args[..5], &omlx.args[..5]);
+        let settings = scoped
+            .args
+            .iter()
+            .position(|arg| arg == "--settings")
+            .unwrap();
+        let settings: serde_json::Value =
+            serde_json::from_str(scoped.args[settings + 1].to_str().unwrap()).unwrap();
+        assert_eq!(
+            settings["deniedMcpServers"],
+            json!([{"serverName":"figma"}])
+        );
+        assert!(settings["hooks"].is_object());
+
         let codex = adapter(Provider::Codex).launch(&context).unwrap().args;
         assert!(pair(&codex, "-c", r#"model="fable""#).is_some());
         assert!(pair(&codex, "-c", r#"model_reasoning_effort="xhigh""#).is_some());
@@ -249,7 +274,11 @@ fn a_chosen_model_and_effort_reach_the_agents_as_their_own_options() {
             takes,
             matches!(
                 provider,
-                Provider::Claude | Provider::Codex | Provider::Cursor | Provider::Grok
+                Provider::Claude
+                    | Provider::Codex
+                    | Provider::Omlx
+                    | Provider::Cursor
+                    | Provider::Grok
             )
         );
         let chosen = adapter(provider).launch(&context).unwrap().args;
@@ -347,7 +376,12 @@ fn providers_keep_prompts_as_data_and_observation_credentials_out_of_arguments()
             !resumed
                 .args
                 .iter()
-                .any(|arg| arg == context.prompt || arg == "--prompt" || arg == "--")
+                .any(|arg| arg == context.prompt || arg == "--prompt")
+        );
+        assert_eq!(
+            resumed.args.iter().filter(|arg| *arg == "--").count(),
+            usize::from(provider == Provider::Omlx),
+            "Only oMLX keeps a separator for forwarding Claude's arguments"
         );
         if provider == Provider::Codex {
             assert_eq!(
@@ -389,7 +423,7 @@ fn providers_keep_prompts_as_data_and_observation_credentials_out_of_arguments()
                 let _: toml::Value = toml::from_str(&pair[1].to_string_lossy()).unwrap();
             }
         }
-        if provider == Provider::Claude {
+        if matches!(provider, Provider::Claude | Provider::Omlx) {
             let config: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(directory.path().join("mcp.json")).unwrap())
                     .unwrap();
@@ -403,7 +437,7 @@ fn providers_keep_prompts_as_data_and_observation_credentials_out_of_arguments()
 
 #[test]
 fn native_hooks_normalize_tool_calls_without_confusing_completion_with_integration() {
-    for provider in [Provider::Codex, Provider::Claude] {
+    for provider in [Provider::Codex, Provider::Claude, Provider::Omlx] {
         let raw = json!({"hook_event_name":"PreToolUse","tool_use_id":"call_1","tool_name":"Read","tool_input":{"path":"src/main.rs"}});
         assert!(
             matches!(&decode_hook(provider,&raw)[0],AgentEventKind::ToolStarted {id,name,..} if id=="call_1"&&name=="Read")
@@ -420,7 +454,11 @@ fn native_hooks_normalize_tool_calls_without_confusing_completion_with_integrati
 fn provider_transcripts_supply_actual_message_roles() {
     let codex = json!({"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"The tests pass."}]}});
     let claude = json!({"type":"assistant","uuid":"msg-1","message":{"role":"assistant","content":[{"type":"text","text":"The tests pass."}]}});
-    for (provider, value) in [(Provider::Codex, codex), (Provider::Claude, claude)] {
+    for (provider, value) in [
+        (Provider::Codex, codex),
+        (Provider::Claude, claude.clone()),
+        (Provider::Omlx, claude),
+    ] {
         assert!(
             matches!(&decode_transcript(provider,&value,"source")[0],AgentEventKind::Message {role:MessageRole::Assistant,text,..} if text=="The tests pass.")
         );
@@ -859,6 +897,7 @@ fn registry_providers_round_trip_without_changing_persisted_names() {
         "opencode",
         "pi",
         "antigravity",
+        "omlx",
         "cursor",
         "grok",
     ];

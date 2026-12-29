@@ -6,6 +6,8 @@ setup, and registry. Each adapter owns its CLI arguments,
 configuration, hooks or extensions, native event decoding, transcript discovery,
 and transcript parsing. Provider-specific settings encoding also belongs there.
 
+oMLX reuses Claude Code's adapter through oMLX's official local-model launcher.
+
 The registry drives the desktop picker, manager `create_session` schema, launch
 selection, event decoding, and Windows npm launcher resolution. These consumers
 must not grow their own provider lists or parse provider payloads.
@@ -49,7 +51,7 @@ launch configuration.
 | Behavior | Adapter responsibility | Shared responsibility |
 | --- | --- | --- |
 | Start / resume | CLI configuration, instructions, saved conversation identifier | Project/worktree selection, launch intent |
-| Model and effort | Return `takes_model_options` and pass `LaunchContext::model` to the CLI on every launch, resumes included. Ask the CLI for the list the user chooses from in `list_models`, started from `query_plan` | New-session pickers, validation, persistence |
+| Model and effort | Return `takes_model_options` and pass `LaunchContext::model` to the CLI on every launch, resumes included. Return the CLI's catalog in `list_models`, started from `query_plan`; oMLX reads its server's inventory | New-session pickers, validation, persistence |
 | Import | Return where it saves conversations from `conversations`, and ask the CLI for them in `list_conversations` | Import dialog, project matching, resume |
 | Session identity | Emit `SessionStarted` with the resume identifier | Persist identifier and reconnect |
 | Working / done | Emit `TurnStarted` and `TurnFinished` at the outer run boundary | Lifecycle state, attention badges |
@@ -106,7 +108,7 @@ it starts, so what it can do depends on the CLI:
 | Agent | In a listed project | Everywhere else |
 | --- | --- | --- |
 | Codex | Switched on, even when Codex's config leaves it off | Switched off |
-| Claude Code | Left as Claude Code has it | Refused, so it never starts |
+| Claude Code / oMLX | Left as Claude Code has it | Refused, so it never starts |
 
 With Codex you can therefore set a server's `enabled` flag to `false` in
 `config.toml` and have it only in its Forkyard projects. To use it in a
@@ -114,9 +116,50 @@ standalone session, run `codex -c mcp_servers.design-tools.enabled=true`.
 A name that Codex's `config.toml` does not define is skipped, because Codex
 refuses to start when told about one. Claude Code ignores a name it does not have.
 
+For oMLX sessions, use `omlx` as the settings key. The server names come from
+Claude Code.
+
 OpenCode, Pi, Antigravity, Cursor and Grok Build cannot be told this as they start. Listing a server
 for one of them makes its sessions fail to start, with a message that says so.
 An adapter adds an agent here by answering `scope_mcp_servers`.
+
+## oMLX
+
+Install [oMLX](https://github.com/jundot/omlx) **0.6.3 or later** and Claude Code
+on an Apple silicon Mac. Start oMLX and download a tool-capable LLM or VLM with
+at least 48K context. In Forkyard's **New session**, choose **oMLX**, then choose
+the local model. Refresh the model list after downloading models or starting
+the server. A custom model ID can also be entered. Leaving the model at Default
+opens oMLX's own model selection in **Agent → Terminal** when needed, including
+on resume. Choose an explicit model to keep that choice across launches.
+
+Forkyard starts `omlx launch claude --model MODEL -- ...`. oMLX configures
+Claude Code's local API connection, credentials, context limits and timeouts;
+Forkyard adds its usual hooks, instructions and scoped commands. The selected
+model and conversation ID survive resume. oMLX's saved Opus/Sonnet/Haiku tier
+mappings still apply to background tasks and subagents. Native permission
+dialogs remain in the terminal. No cloud model subscription is required for
+this inference path. One-shot workflow steps currently support only the
+standalone Claude and Codex providers.
+
+Model discovery reads `GET /v1/models` without loading a model or sending a
+prompt. It excludes non-chat models and models whose reported context is below
+48K. oMLX does not advertise effort levels, so the picker offers none.
+
+The connection follows oMLX's configuration: `OMLX_BASE_PATH`, the app's
+`~/Library/Application Support/oMLX/base-path`, then `~/.omlx`. Forkyard reads
+`server.host`, `server.port` and `auth.api_key` from `settings.json`; `OMLX_HOST`,
+`OMLX_PORT` and `OMLX_API_KEY` override those values when present in Forkyard's
+environment. The default is `http://127.0.0.1:8000`. API keys never enter command
+arguments. The app-installed `~/.omlx/bin/omlx` is discovered even when Forkyard
+starts from Finder. Forkyard does not install models or start/stop the shared
+oMLX server.
+
+Update the oMLX app with its built-in updater. Homebrew server installations use
+`brew update && brew upgrade jundot/omlx/omlx`. Version 0.6.3 is required because
+earlier launchers do not reliably forward Claude's argument separator.
+See the [official launcher](https://github.com/jundot/omlx/blob/main/omlx/integrations/claude.py)
+and [CLI forwarding contract](https://github.com/jundot/omlx/blob/v0.6.3/omlx/cli.py).
 
 ## Pi
 

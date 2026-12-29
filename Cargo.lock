@@ -1523,6 +1523,7 @@ dependencies = [
  "anyhow",
  "forkyard-core",
  "indexmap",
+ "reqwest",
  "serde",
  "serde_json",
  "tempfile",

@@ -69,6 +69,8 @@ cargo test -p forkyard-session-host --test codex_remote -- --ignored --nocapture
 FORKYARD_CODEX_TRANSPORT=websocket cargo test -p forkyard-session-host --test codex_remote -- --ignored --nocapture
 # The Pi extension, in Node.js
 cargo test --locked -p forkyard-agents pi_extension -- --ignored
+# The installed oMLX launcher against a fixture server and Claude executable
+cargo test --locked -p forkyard-agents --test omlx -- --ignored
 ```
 
 The app icon is drawn by a script; see [assets](../assets/README.md).

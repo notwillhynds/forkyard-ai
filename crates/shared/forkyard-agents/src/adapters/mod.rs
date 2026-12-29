@@ -6,6 +6,7 @@ mod cli_models;
 mod codex;
 mod cursor;
 mod grok;
+mod omlx;
 mod opencode;
 mod pi;
 pub use codex::account_limits;
@@ -141,7 +142,8 @@ pub trait AgentAdapter: Sync {
     }
 
     /// The models the agent offers in its own picker, with each one's effort
-    /// levels. Asks the CLI started from `query_plan`, which can take a moment.
+    /// levels. Asks the CLI started from `query_plan`, or its local server,
+    /// which can take a moment. This must never start inference.
     fn list_models(&self, _plan: &LaunchPlan) -> Result<ModelCatalog> {
         anyhow::bail!(
             "Forkyard cannot choose a model for {}",
@@ -206,7 +208,7 @@ pub trait AgentAdapter: Sync {
         plan.args.clear();
         if matches!(
             self.provider(),
-            Provider::Claude | Provider::Pi | Provider::OpenCode
+            Provider::Claude | Provider::Pi | Provider::OpenCode | Provider::Omlx
         ) {
             plan.env.insert(
                 "FORKYARD_USAGE_PATH".into(),
@@ -249,6 +251,7 @@ pub fn adapters() -> &'static [&'static dyn AgentAdapter] {
         &opencode::OpenCodeAdapter,
         &pi::PiAdapter,
         &antigravity::AntigravityAdapter,
+        &omlx::OmlxAdapter,
         &cursor::CursorAdapter,
         &grok::GrokAdapter,
     ]
